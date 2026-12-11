@@ -76,7 +76,7 @@ SwiftNet Fiber is seeing rising churn together with complaints about slow speed,
 - Designed and built (in MySQL Workbench) schema `swiftnet_fiber` as a **star schema with 9 tables**:
   - Facts: `fact_invoices`, `fact_usage`, `fact_tickets`, `fact_outages`
   - Dimensions: `dim_customer`, `dim_subscription`, `dim_plan`, `dim_node`, `dim_date` (Oct 2024 – Sep 2026)
-- Wrote **16 business queries** (`sql/task_1.sql` … `task_16.sql`) using joins, CTEs and window functions: churn by city/plan/node, revenue and ARPU, SLA breaches, repeat complainers, outage impact.
+- Wrote **16 business queries** (`phase2_sql/task_1.sql` … `task_16.sql`) using joins, CTEs and window functions: churn by city/plan/node, revenue and ARPU, SLA breaches, repeat complainers, outage impact.
 
 ### Phase 3 – Statistical analysis (Python, Google Colab)
 - Descriptive statistics of churned vs retained customers (tenure, bills, tickets, downtime).
