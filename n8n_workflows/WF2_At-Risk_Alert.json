@@ -1,0 +1,376 @@
+{
+  "name": "WF2 - At-Risk Alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "6a17acd5-aab5-4448-ba6d-0a4fda28e913",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "SwiftNet_n8n",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 364782872,
+          "mode": "list",
+          "cachedResultName": "at_risk",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=364782872"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "48e81076-27e2-49d5-a565-4e67ffde4990",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "J5FAXs2ZCqCzZHWd",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "=define",
+        "text": "=You are a Retention Desk assistant for SwiftNet Fiber (broadband, Tamil Nadu).\nCustomer {{ $json.customer_id }} in {{ $json.city }} is on plan {{ $json.plan_id }}, status {{ $json.status }}, {{ $json.usage_months }} months with us.\nChurn probability: {{ $json.churn_probability }}. Tickets: {{ $json.ticket_count }}. Unpaid bills: {{ $json.unpaid_bill_count }}. Downtime minutes: {{ $json.total_downtime_min }}.\n\nChoose 1 or 2 offers ONLY from this approved list (Policy Handbook Section 6):\n1. Discount 20% for 6 months\n2. Free speed upgrade for 3 months\n3. Router upgrade (WiFi 6)\n4. One month free rental\n5. Discount 30% for 3 months (needs Retention Manager approval)\nNever invent any other offer.\n\nReply ONLY with valid JSON, no code fences:\n{\"main_issue\": \"short phrase\", \"offers\": \"offer names\", \"needs_rm_approval\": \"Yes or No\", \"message\": \"a 2-3 sentence polite message to the customer\"}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        448,
+        0
+      ],
+      "id": "f3e0e13f-4b88-43ae-a028-e16eaae818db",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.8-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        384,
+        208
+      ],
+      "id": "47211e4b-d921-421c-8b34-b1ebd3763130",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const customers = $('Get row(s) in sheet').all();\nconst approved = ['Discount 20% for 6 months','Free speed upgrade for 3 months','Router upgrade (WiFi 6)','One month free rental','Discount 30% for 3 months'];\nconst rows = $input.all().map((item, i) => {\n  let ai = {};\n  try { ai = JSON.parse((item.json.text || '').replace(/```json|```/g,'').trim()); } catch (e) { ai = { main_issue: 'Unparsed', offers: '', needs_rm_approval: '', message: item.json.text }; }\n  const c = customers[i].json;\n  const valid = (ai.offers || '').split(/,| and |\\+/).map(s => s.trim()).filter(Boolean).every(o => approved.some(a => a.toLowerCase().includes(o.toLowerCase()) || o.toLowerCase().includes(a.toLowerCase())));\n  return { customer_id: c.customer_id, city: c.city, churn_probability: c.churn_probability, main_issue: ai.main_issue, offers: ai.offers, needs_rm_approval: ai.needs_rm_approval, policy_check: valid ? 'OK' : 'CHECK', message: ai.message };\n});\nconst text = rows.map((r, n) => `${n+1}. ${r.customer_id} (${r.city}, risk ${r.churn_probability})\\nIssue: ${r.main_issue}\\nOffer: ${r.offers} | RM approval: ${r.needs_rm_approval} | Policy check: ${r.policy_check}\\nMessage: ${r.message}`).join('\\n\\n');\nreturn [{ json: { approval_text: text, count: rows.length, rows } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "id": "e47ec50d-4cfd-415f-ba75-c69806aa7db7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=SwiftNet At-Risk Alert – {{ $json.count }} high-risk customers need approval",
+        "message": "=Retention Manager,{{ \"\\n\\n\" }}The churn model flagged these high-risk customers. AI drafted save offers using ONLY approved Handbook offers:{{ \"\\n\\n\" }}{{ $json.approval_text }}{{ \"\\n\\n\" }}Please Approve or Decline below.",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "f759a304-49cc-48e3-bfbc-b7f765e307c0",
+      "name": "Send message and wait for response",
+      "webhookId": "d87125c6-8fcb-43fa-93b0-af3d77fd9a53",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "c4ouCf36TY174jtg",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $('Code in JavaScript').first().json.rows;\nconst d = $input.first().json.data;\nreturn rows.map(r => ({ json: { ...r, manager_decision: d.approved ? 'Approved' : 'Declined', decided_at: d.respondedAt } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "40a3dbc3-aa43-450c-a941-09150e57276c",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "SwiftNet_n8n",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 133494156,
+          "mode": "list",
+          "cachedResultName": "retention_log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=133494156"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "city",
+              "displayName": "city",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "churn_probability",
+              "displayName": "churn_probability",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "main_issue",
+              "displayName": "main_issue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "offers",
+              "displayName": "offers",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "needs_rm_approval",
+              "displayName": "needs_rm_approval",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "policy_check",
+              "displayName": "policy_check",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "manager_decision",
+              "displayName": "manager_decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "decided_at",
+              "displayName": "decided_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "db28162d-c1df-4c30-9787-ea9a21f6854a",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "J5FAXs2ZCqCzZHWd",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send message and wait for response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send message and wait for response": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "91664545-2350-4c6e-95a7-f4cc6b42f921",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2b44366bcc84d247ff802bc52e0a746fd9b50ca7283e11cc57fbf21548aacca6"
+  },
+  "nodeGroups": [],
+  "id": "9ItBrIXhJMpobkrQ",
+  "tags": []
+}

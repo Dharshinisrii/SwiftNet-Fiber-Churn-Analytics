@@ -1,0 +1,203 @@
+{
+  "name": "WF1 - Daily KPI Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4f453785-4695-48e7-b093-d86906ec5a82",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "SwiftNet_n8n",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 625495129,
+          "mode": "list",
+          "cachedResultName": "kpi_summary",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=625495129"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "0144b677-221e-42ee-996e-d5999ca48f91",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "J5FAXs2ZCqCzZHWd",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lines = $input.all().map(i => `${i.json.kpi}: ${i.json.value}`);\nreturn [{ json: { kpi_text: lines.join('\\n'), report_date: new Date().toISOString().slice(0,10) } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "211f93a4-ac85-4d28-a8a6-7b73dc87d8fb",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "promptType": "=define",
+        "text": "=You are a business analyst for SwiftNet Fiber, a broadband provider in Tamil Nadu.\nHere are today's churn KPIs ({{ $json.report_date }}):\n\n{{ $json.kpi_text }}\n\nWrite EXACTLY 3 short lines for the management team:\nLine 1: the overall churn situation.\nLine 2: the biggest risk area.\nLine 3: one recommended action for today.\nUse only the numbers given. Do not invent any figures. Plain text, no bullets or markdown.",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        672,
+        0
+      ],
+      "id": "19377517-13f9-4c5c-a9aa-b4a104d05cb1",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.8-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        208
+      ],
+      "id": "1092f5bb-d9fd-4a9c-bf39-cbc013bcb204",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=SwiftNet Daily KPI Digest – {{ $('Code in JavaScript').item.json.report_date }}",
+        "emailType": "text",
+        "message": "=Good morning, {{ \"\\n\\n\" }}AI insight for today:{{ \"\\n\" }}{{ $json.text }}{{ \"\\n\\n\" }}KPI snapshot:{{ \"\\n\" }}{{ $('Code in JavaScript').item.json.kpi_text }}{{ \"\\n\\n\" }}- SwiftNet n8n Automation\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "0eaff11c-aa21-4799-b1dd-a999a17c1517",
+      "name": "Send a message",
+      "webhookId": "6df16b78-756e-4aec-b81d-039e6d7b993d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "c4ouCf36TY174jtg",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e146bb5e-ee1b-4ecd-b6f1-bfb3f97ffe75",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2b44366bcc84d247ff802bc52e0a746fd9b50ca7283e11cc57fbf21548aacca6"
+  },
+  "nodeGroups": [],
+  "id": "zpB6SzAtT7TU0IrB",
+  "tags": []
+}
